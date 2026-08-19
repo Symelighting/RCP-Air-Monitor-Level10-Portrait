@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<!--
+  Royal College of Physicians - Level 10 average
+  The Spine, Paddington Village.
+
+  LEGACY BUILD for the Reserva / Onelan NTB player (NTB 11.x, WebKit 531).
+  That browser is Safari 4 era, so this file avoids everything it cannot handle:
+  no fetch, no promises, no arrow functions or template literals, no Map or
+  Object.entries, no CSS variables, flexbox or grid, no inline SVG and no web
+  fonts. Requests use XMLHttpRequest with callbacks, the layout is absolute
+  positioning in pixels, and the chart is built from plain divs.
+
+  Panel size: 1080 x 1920 portrait.
+
+  Note: the API client id and secret are in plain text below. Anyone who can
+  open or view-source this file can read the estate's sensor data.
+-->
+
+<html lang="en-GB">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta http-equiv="refresh" content="21600">
+<title>Level 10 - Indoor Environment Monitor</title>
+<style type="text/css">
+html, body {
+  margin: 0; padding: 0; width: 1080px; height: 1920px;
+  background: #1b2840; color: #ffffff; overflow: hidden;
+  font-family: Arial, "DejaVu Sans", Helvetica, sans-serif;
+}
+#page { position: relative; width: 1080px; height: 1920px; }
+
+#head { position: absolute; left: 0; top: 0; width: 1080px; height: 140px;
+        border-bottom: 1px solid #38445c; }
+/* Logo box matches the artwork's 300 x 99 aspect ratio, so it is never stretched. */
+#logo { position: absolute; left: 40px; top: 20px; width: 300px; height: 99px; }
+#brand { position: absolute; left: 372px; top: 44px; width: 330px; }
+#brandTitle { font-family: Georgia, "DejaVu Serif", "Times New Roman", serif;
+              font-weight: bold; font-size: 21px; white-space: nowrap; }
+#brandSub { font-size: 12px; color: #9aa3b7; letter-spacing: 1px; margin-top: 7px;
+            white-space: nowrap; }
+#clock { position: absolute; right: 40px; top: 26px; width: 300px; text-align: right;
+         font-family: "DejaVu Sans Mono", "Courier New", monospace; font-size: 40px; }
+#date { position: absolute; right: 40px; top: 76px; width: 360px; text-align: right;
+        font-size: 16px; color: #c3c9d6; }
+#live { position: absolute; right: 40px; top: 102px; width: 360px; text-align: right;
+        font-size: 14px; color: #9aa3b7; }
+#live b { color: #59d8a1; }
+
+#alert { position: absolute; left: 0; top: 0; width: 1080px; padding: 18px 40px;
+         background: #a22027; color: #fff; font-size: 18px; display: none; z-index: 20; }
+
+#roomName { position: absolute; left: 40px; top: 168px; width: 640px;
+            font-family: Georgia, "DejaVu Serif", "Times New Roman", serif;
+            font-weight: bold; font-size: 76px; line-height: 78px; }
+#roomMeta { position: absolute; left: 44px; top: 258px; width: 640px;
+            font-size: 21px; color: #9aa3b7; }
+#stateWord { position: absolute; right: 40px; top: 186px; width: 560px; text-align: right;
+             font-family: Georgia, "DejaVu Serif", "Times New Roman", serif;
+             font-weight: bold; font-size: 40px; white-space: nowrap; }
+#stateSub { position: absolute; right: 40px; top: 240px; width: 560px; text-align: right;
+            font-size: 14px; letter-spacing: 3px; color: #9aa3b7; }
+
+#hero { position: absolute; left: 40px; top: 320px; width: 1000px; height: 860px;
+        background: #232f48; border: 1px solid #38445c; }
+#heroLabel { position: absolute; left: 30px; top: 28px; width: 940px; font-size: 20px;
+             letter-spacing: 3px; color: #9aa3b7; }
+#heroValue { position: absolute; left: 28px; top: 64px; width: 940px;
+             font-family: "DejaVu Sans Mono", "Courier New", monospace;
+             font-size: 210px; line-height: 210px; white-space: nowrap; }
+#heroValue .u { font-family: Arial, "DejaVu Sans", sans-serif; font-size: 48px; color: #c3c9d6; }
+#heroStats { position: absolute; left: 30px; top: 300px; width: 940px;
+             font-family: "DejaVu Sans Mono", "Courier New", monospace;
+             font-size: 21px; color: #9aa3b7; }
+#chart { position: absolute; left: 30px; top: 348px; width: 940px; height: 480px; }
+#chart .bar { position: absolute; bottom: 0; background: #59d8a1; }
+
+.tile { position: absolute; width: 490px; height: 200px;
+        background: #232f48; border: 1px solid #38445c; }
+.tileLab { position: absolute; left: 26px; top: 24px; width: 440px; font-size: 16px;
+           letter-spacing: 2px; color: #9aa3b7; }
+.tileVal { position: absolute; left: 26px; top: 74px;
+           font-family: "DejaVu Sans Mono", "Courier New", monospace; font-size: 74px; }
+.tileUnit { font-family: Arial, "DejaVu Sans", sans-serif; font-size: 24px; color: #c3c9d6; }
+
+#foot { position: absolute; left: 0; top: 1856px; width: 1080px; height: 63px;
+        border-top: 1px solid #38445c; }
+#footLeft { position: absolute; left: 40px; top: 22px; font-size: 17px; color: #9aa3b7; }
+#footRight { position: absolute; right: 40px; top: 22px; font-size: 17px; color: #9aa3b7; }
+
+.good { color: #59d8a1; }
+.fair { color: #ffcc53; }
+.poor { color: #ff9862; }
+.dorm { color: #9aa3b7; }
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="alert"></div>
+
+  <div id="head">
+    <img id="logo" alt="Royal College of Physicians" src="data:image/png;base64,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">
+    <div id="brand">
+      <div id="brandTitle">Indoor Environment Monitor</div>
+      <div id="brandSub">THE SPINE &middot; PADDINGTON VILLAGE</div>
+    </div>
+    <div id="clock">--:--</div>
+    <div id="date">&nbsp;</div>
+    <div id="live">Connecting to Airthings</div>
+  </div>
+
+  <div id="roomName">Level 10</div>
+  <div id="roomMeta">Waiting for the first readings</div>
+  <div id="stateWord">&nbsp;</div>
+  <div id="stateSub">AIR QUALITY</div>
+
+  <div id="hero">
+    <div id="heroLabel">AVERAGE TEMPERATURE, LAST 24 HOURS</div>
+    <div id="heroValue">&ndash;</div>
+    <div id="heroStats">reading history</div>
+    <div id="chart"></div>
+  </div>
+
+  <div class="tile" id="tile0" style="left:40px;  top:1216px;"></div>
+  <div class="tile" id="tile1" style="left:550px; top:1216px;"></div>
+  <div class="tile" id="tile2" style="left:40px;  top:1432px;"></div>
+  <div class="tile" id="tile3" style="left:550px; top:1432px;"></div>
+  <div class="tile" id="tile4" style="left:40px;  top:1648px;"></div>
+  <div class="tile" id="tile5" style="left:550px; top:1648px;"></div>
+
+  <div id="foot">
+    <div id="footLeft">Updating every 5 minutes</div>
+    <div id="footRight">&nbsp;</div>
+  </div>
+</div>
+<script type="text/javascript">
+var CLIENT_ID     = "d5b3d738-f09c-4f89-8939-ab595b334cf0";
+var CLIENT_SECRET = "9f705a28-a3a9-4c64-b6a2-eec50f22a3db";
+var LOCATION_ID   = "b4f76c61-c100-4828-ae78-999027fbaf73";
+
+/* Fallback for players that cannot call the Airthings API directly.
+   Point this at rcp-airthings-monitor.php on your own server, for example
+   "http://spine-server/airthings/rcp-airthings-monitor.php", and this screen
+   reads from there instead. Leave blank to talk to Airthings direct. */
+var DATA_URL = "";
+
+/* Clock. LONDON_TIME ignores the player's timezone and shows London wall time,
+   including the British Summer Time changeover. CLOCK_OFFSET_MINUTES corrects a
+   player whose own clock is running wrong; leave at 0 if it uses NTP. */
+var LONDON_TIME = true;
+var CLOCK_OFFSET_MINUTES = 0;
+
+/* The headline metric shown large on every screen. Change to "co2", "humidity",
+   "voc", "pm25" or any other key in the METRICS list below. */
+var HERO_KEY = "temp";
+
+var CHART_W = 940;           /* trend chart size in pixels */
+var CHART_H = 480;
+
+var REFRESH_MS   = 300000;   /* five minutes */
+var REQUEST_MS   = 20000;    /* give up on a request after twenty seconds */
+var RELOAD_HOURS = 6;
+
+/* The average of every sensor on Level 10. */
+var FLOOR_LABEL = "Level 10";
+var SERIALS = ["2969002872", "2969002909", "2969002772", "2969002769", "2969002883"];
+
+var DEVICES = [
+  { s: "2969002872", n: "L10 breakout area", f: "Level 10" },
+  { s: "2969002909", n: "Meeting pod/Coat rail area L10", f: "Level 10" },
+  { s: "2969002772", n: "Outside meeting rooms", f: "Level 10" },
+  { s: "2969002769", n: "UOL outside small office", f: "Level 10" },
+  { s: "2969002883", n: "Workspace - Side B (near printer)", f: "Level 10" }
+];
+
+/* =========================================================================
+ * POLYFILLS - WebKit 531 predates most of ES5
+ * ====================================================================== */
+if (!Array.prototype.indexOf) {
+  Array.prototype.indexOf = function (item) {
+    for (var i = 0; i < this.length; i++) { if (this[i] === item) { return i; } }
+    return -1;
+  };
+}
+if (!Array.prototype.forEach) {
+  Array.prototype.forEach = function (fn) {
+    for (var i = 0; i < this.length; i++) { fn(this[i], i, this); }
+  };
+}
+if (!Object.keys) {
+  Object.keys = function (obj) {
+    var out = [], k;
+    for (k in obj) { if (Object.prototype.hasOwnProperty.call(obj, k)) { out.push(k); } }
+    return out;
+  };
+}
+if (!Date.now) { Date.now = function () { return new Date().getTime(); }; }
+
+/* =========================================================================
+ * METRICS
+ * bands: lower is better. window: middle is best. up: higher is better.
+ * ====================================================================== */
+var METRICS = [
+  { k: "co2",      label: "CO2",         unit: "ppm",   dp: 0, bands: [800, 1000] },
+  { k: "temp",     label: "TEMPERATURE", unit: "&deg;C", dp: 1, window: [18, 25, 16, 27] },
+  { k: "humidity", label: "HUMIDITY",    unit: "%",     dp: 0, window: [30, 60, 25, 70] },
+  { k: "voc",      label: "VOC",         unit: "ppb",   dp: 0, bands: [250, 2000] },
+  { k: "pm25",     label: "PM2.5",       unit: "&micro;g/m&sup3;", dp: 1, bands: [10, 25] },
+  { k: "pm1",      label: "PM1",         unit: "&micro;g/m&sup3;", dp: 1, bands: [10, 25] },
+  { k: "pm10",     label: "PM10",        unit: "&micro;g/m&sup3;", dp: 1, bands: [25, 50] },
+  { k: "sla",      label: "SOUND LEVEL", unit: "dBA",   dp: 0 },
+  { k: "virusRisk", label: "VIRUS RISK", unit: "",      dp: 0, bands: [30, 60] },
+  { k: "airExchangeRate", label: "AIR EXCHANGE", unit: "ACH", dp: 2 },
+  { k: "pressure", label: "PRESSURE",    unit: "hPa",   dp: 0 },
+  { k: "light",    label: "LIGHT LEVEL", unit: "",      dp: 0 },
+  { k: "battery",  label: "BATTERY",     unit: "%",     dp: 0, up: [20, 10] }
+];
+
+function metricFor(key) {
+  for (var i = 0; i < METRICS.length; i++) { if (METRICS[i].k === key) { return METRICS[i]; } }
+  return null;
+}
+
+function statusOf(key, value) {
+  var m = metricFor(key);
+  if (!m || value === null || value === undefined) { return ""; }
+  var v = Number(value);
+  if (isNaN(v)) { return ""; }
+  if (m.bands) { return v <= m.bands[0] ? "good" : (v <= m.bands[1] ? "fair" : "poor"); }
+  if (m.window) {
+    if (v >= m.window[0] && v <= m.window[1]) { return "good"; }
+    if (v >= m.window[2] && v <= m.window[3]) { return "fair"; }
+    return "poor";
+  }
+  if (m.up) { return v >= m.up[0] ? "good" : (v >= m.up[1] ? "fair" : "poor"); }
+  return "";
+}
+
+function worstOf(data) {
+  var order = { "": 0, good: 1, fair: 2, poor: 3 };
+  var worst = "";
+  for (var i = 0; i < METRICS.length; i++) {
+    var k = METRICS[i].k;
+    if (k === "battery") { continue; }
+    var s = statusOf(k, data[k]);
+    if (order[s] > order[worst]) { worst = s; }
+  }
+  return worst;
+}
+
+function toneOf(state) {
+  return state === "poor" ? "poor" : (state === "fair" ? "fair" : (state === "good" ? "good" : "dorm"));
+}
+
+function colourOf(state) {
+  return state === "poor" ? "#ff9862" : (state === "fair" ? "#ffcc53" : "#59d8a1");
+}
+
+function wordOf(state, stale) {
+  if (stale) { return "No recent data"; }
+  return state === "poor" ? "Action" : (state === "fair" ? "Watch" : "Within guidance");
+}
+
+function fmt(value, m) {
+  if (value === null || value === undefined || value === "") { return "\u2013"; }
+  var v = Number(value);
+  if (isNaN(v)) { return "\u2013"; }
+  var dp = m ? m.dp : 1;
+  if (v.toFixed) { return v.toFixed(dp); }
+  return "" + v;
+}
+
+function ago(seconds) {
+  if (seconds === null) { return "no reading"; }
+  if (seconds < 90) { return "just now"; }
+  if (seconds < 3600) { return Math.round(seconds / 60) + " min ago"; }
+  if (seconds < 86400) { return Math.round(seconds / 3600) + " h ago"; }
+  return Math.round(seconds / 86400) + " d ago";
+}
+
+function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+
+/* =========================================================================
+ * LONDON TIME
+ * The player's own timezone setting is ignored. Everything is worked out from
+ * UTC, then British Summer Time is added between 01:00 UTC on the last Sunday
+ * in March and 01:00 UTC on the last Sunday in October. Set
+ * CLOCK_OFFSET_MINUTES if the player's clock itself is running wrong.
+ * ====================================================================== */
+var DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+var MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
+                   "July", "August", "September", "October", "November", "December"];
+
+function nowMs() { return (new Date()).getTime() + CLOCK_OFFSET_MINUTES * 60000; }
+function nowSeconds() { return Math.floor(nowMs() / 1000); }
+
+/** Date of the last Sunday in a month, month being 0 for January. */
+function lastSundayOfMonth(year, month) {
+  var lastDay = new Date(Date.UTC(year, month + 1, 0));
+  return lastDay.getUTCDate() - lastDay.getUTCDay();
+}
+
+/** Minutes to add to UTC for London: 60 during British Summer Time, otherwise 0. */
+function londonOffsetMinutes(utcMillis) {
+  var d = new Date(utcMillis);
+  var year = d.getUTCFullYear();
+  var starts = Date.UTC(year, 2, lastSundayOfMonth(year, 2), 1, 0, 0);
+  var ends = Date.UTC(year, 9, lastSundayOfMonth(year, 9), 1, 0, 0);
+  return (utcMillis >= starts && utcMillis < ends) ? 60 : 0;
+}
+
+/** London wall clock, read through the UTC getters of a shifted date. */
+function londonDate() {
+  var utc = nowMs();
+  return new Date(utc + londonOffsetMinutes(utc) * 60000);
+}
+
+function londonTimeText() {
+  var d = londonDate();
+  return pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
+}
+
+function londonDateText() {
+  var d = londonDate();
+  return DAY_NAMES[d.getUTCDay()] + " " + d.getUTCDate() + " " +
+    MONTH_NAMES[d.getUTCMonth()] + " " + d.getUTCFullYear();
+}
+
+/** GMT or BST, for the label beside the clock. */
+function londonZoneText() {
+  return londonOffsetMinutes(nowMs()) ? "BST" : "GMT";
+}
+function byId(id) { return document.getElementById(id); }
+
+function nameOf(serial) {
+  for (var i = 0; i < DEVICES.length; i++) {
+    if (DEVICES[i].s === serial) { return DEVICES[i].n; }
+  }
+  return serial;
+}
+
+/* =========================================================================
+ * REQUESTS - XMLHttpRequest with callbacks and our own timeout
+ * ====================================================================== */
+function request(method, url, body, auth, done) {
+  var xhr = new XMLHttpRequest();
+  var finished = false;
+
+  var timer = setTimeout(function () {
+    if (finished) { return; }
+    finished = true;
+    try { xhr.abort(); } catch (e) {}
+    done("The request timed out", null);
+  }, REQUEST_MS);
+
+  xhr.onreadystatechange = function () {
+    if (xhr.readyState !== 4 || finished) { return; }
+    finished = true;
+    clearTimeout(timer);
+    if (xhr.status < 200 || xhr.status >= 300) {
+      done("HTTP " + (xhr.status || "0, no response") + " from " + url, null);
+      return;
+    }
+    var parsed;
+    try { parsed = eval("(" + xhr.responseText + ")"); }
+    catch (e) { done("The response was not readable JSON", null); return; }
+    done(null, parsed);
+  };
+
+  try {
+    xhr.open(method, url, true);
+    if (body) { xhr.setRequestHeader("Content-Type", "application/json"); }
+    if (auth) { xhr.setRequestHeader("Authorization", "Bearer " + auth); }
+    xhr.send(body ? body : null);
+  } catch (e) {
+    if (!finished) {
+      finished = true;
+      clearTimeout(timer);
+      done("The browser refused the request: " + e, null);
+    }
+  }
+}
+
+var token = null;
+var tokenExpires = 0;
+
+function withToken(done) {
+  if (DATA_URL) { done(null, null); return; }
+  if (token && tokenExpires > Date.now() + 60000) { done(null, token); return; }
+  var body = '{"grant_type":"client_credentials","client_id":"' + CLIENT_ID +
+    '","client_secret":"' + CLIENT_SECRET + '","scope":["read:device"]}';
+  request("POST", "https://accounts-api.airthings.com/v1/token", body, null, function (err, data) {
+    if (err) { done("Sign in failed. " + err, null); return; }
+    if (!data || !data.access_token) { done("Sign in returned no token", null); return; }
+    token = data.access_token;
+    tokenExpires = Date.now() + (data.expires_in ? data.expires_in * 1000 : 3600000);
+    done(null, token);
+  });
+}
+
+/**
+ * Current readings for every sensor this screen cares about.
+ * One request covers the whole building, either from Airthings or from the
+ * PHP endpoint when DATA_URL is set.
+ */
+function loadReadings(done) {
+  if (DATA_URL) {
+    request("GET", DATA_URL + "?api=latest", null, null, function (err, payload) {
+      if (err) { done(err, null); return; }
+      if (!payload || !payload.rooms) { done("The server sent no readings", null); return; }
+      var out = [];
+      for (var i = 0; i < payload.rooms.length; i++) {
+        var room = payload.rooms[i];
+        if (SERIALS.indexOf(room.serial) < 0) { continue; }
+        out.push({ serial: room.serial, name: nameOf(room.serial), data: room.data || {} });
+      }
+      done(null, out);
+    });
+    return;
+  }
+  withToken(function (err, tok) {
+    if (err) { done(err, null); return; }
+    request("GET", "https://ext-api.airthings.com/v1/locations/" + LOCATION_ID + "/latest-samples",
+      null, tok, function (err2, payload) {
+        if (err2) { done(err2, null); return; }
+        if (!payload || !payload.devices) { done("The API sent no devices", null); return; }
+        var out = [];
+        for (var i = 0; i < payload.devices.length; i++) {
+          var dev = payload.devices[i];
+          if (SERIALS.indexOf(dev.id) < 0) { continue; }
+          out.push({ serial: dev.id, name: nameOf(dev.id), data: dev.data || {} });
+        }
+        done(null, out);
+      });
+  });
+}
+
+/** Twenty four hours of history for one sensor. */
+function loadHistory(serial, done) {
+  if (DATA_URL) {
+    request("GET", DATA_URL + "?api=history&serial=" + serial + "&hours=24", null, null,
+      function (err, payload) {
+        if (err) { done(err, null); return; }
+        done(null, payload && payload.data ? payload.data : null);
+      });
+    return;
+  }
+  var to = nowSeconds();
+  var from = to - 86400;
+  withToken(function (err, tok) {
+    if (err) { done(err, null); return; }
+    request("GET", "https://ext-api.airthings.com/v1/devices/" + serial +
+      "/samples?start=" + from + "&end=" + to, null, tok, function (err2, payload) {
+        if (err2) { done(err2, null); return; }
+        done(null, payload && payload.data ? payload.data : null);
+      });
+  });
+}
+
+/** History for several sensors, one after another so the player is never flooded. */
+function loadHistories(serials, done) {
+  var results = [];
+  var index = 0;
+  function next() {
+    if (index >= serials.length) { done(results); return; }
+    var serial = serials[index];
+    index++;
+    loadHistory(serial, function (err, data) {
+      if (!err && data) { results.push(data); }
+      next();
+    });
+  }
+  next();
+}
+
+/* =========================================================================
+ * CHART - a row of absolutely positioned divs, so no SVG is needed
+ * ====================================================================== */
+var CHART_COLUMNS = 100;
+
+/** Reduce one or more sample series to a fixed number of averaged columns. */
+function bucket(seriesList, key) {
+  var columns = [];
+  var c;
+  for (c = 0; c < CHART_COLUMNS; c++) { columns.push({ sum: 0, count: 0 }); }
+
+  for (var s = 0; s < seriesList.length; s++) {
+    var values = seriesList[s] ? seriesList[s][key] : null;
+    if (!values || !values.length) { continue; }
+    var clean = [];
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] === null || values[i] === undefined) { continue; }
+      var v = Number(values[i]);
+      if (!isNaN(v)) { clean.push(v); }
+    }
+    if (!clean.length) { continue; }
+    var step = clean.length / CHART_COLUMNS;
+    for (c = 0; c < CHART_COLUMNS; c++) {
+      var start = Math.floor(c * step);
+      var end = Math.floor((c + 1) * step);
+      if (end <= start) { end = start + 1; }
+      for (var p = start; p < end && p < clean.length; p++) {
+        columns[c].sum += clean[p];
+        columns[c].count++;
+      }
+    }
+  }
+
+  var out = [];
+  for (c = 0; c < CHART_COLUMNS; c++) {
+    out.push(columns[c].count ? columns[c].sum / columns[c].count : null);
+  }
+  return out;
+}
+
+/** Paint bucketed values into a chart div of the given pixel size. */
+function paintBars(elementId, values, key, width, height) {
+  var box = byId(elementId);
+  if (!box) { return null; }
+  var present = [];
+  var i;
+  for (i = 0; i < values.length; i++) { if (values[i] !== null) { present.push(values[i]); } }
+  if (!present.length) { box.innerHTML = ""; return null; }
+
+  var low = present[0], high = present[0], total = 0;
+  for (i = 0; i < present.length; i++) {
+    if (present[i] < low) { low = present[i]; }
+    if (present[i] > high) { high = present[i]; }
+    total += present[i];
+  }
+  var span = high - low;
+  if (span < 1) { span = 1; }
+
+  var barWidth = Math.floor(width / values.length);
+  if (barWidth < 2) { barWidth = 2; }
+  var gap = Math.floor(width / values.length);
+  var html = "";
+  for (i = 0; i < values.length; i++) {
+    if (values[i] === null) { continue; }
+    var barHeight = Math.round(((values[i] - low) / span) * (height - 18)) + 4;
+    html += '<div class="bar" style="left:' + (i * gap) + "px;width:" + (barWidth - 2) +
+      "px;height:" + barHeight + "px;background:" + colourOf(statusOf(key, values[i])) + ';"></div>';
+  }
+  box.innerHTML = html;
+  return { low: low, high: high, average: total / present.length, count: present.length };
+}
+
+
+/* =========================================================================
+ * FLOOR AVERAGE SCREEN
+ * Averages every sensor on one level, with a per-space list underneath.
+ * ====================================================================== */
+/* HERO_KEY comes from the config block at the top of the file. Every metric
+   other than the headline one fills the tiles, in this order. */
+var TILE_ORDER = ["co2", "temp", "humidity", "voc", "pm25", "sla", "airExchangeRate"];
+
+function tileKeys() {
+  var out = [];
+  for (var i = 0; i < TILE_ORDER.length && out.length < 6; i++) {
+    if (TILE_ORDER[i] !== HERO_KEY) { out.push(TILE_ORDER[i]); }
+  }
+  return out;
+}
+var TILE_KEYS = tileKeys();
+
+var failures = 0;
+var lastReadingAt = 0;
+
+function showAlert(message) {
+  var box = byId("alert");
+  if (!message) { box.style.display = "none"; box.innerHTML = ""; return; }
+  box.innerHTML = message;
+  box.style.display = "block";
+}
+
+/** Mean of one metric across the spaces that report it. */
+function averageOf(rooms, key) {
+  var sum = 0, count = 0;
+  for (var i = 0; i < rooms.length; i++) {
+    var v = rooms[i].data ? rooms[i].data[key] : null;
+    if (v === null || v === undefined) { continue; }
+    var n = Number(v);
+    if (isNaN(n)) { continue; }
+    sum += n; count++;
+  }
+  return count ? { value: sum / count, count: count } : { value: null, count: 0 };
+}
+
+function tickClock() {
+  if (LONDON_TIME) {
+    byId("clock").innerHTML = londonTimeText();
+    if (byId("date")) {
+      byId("date").innerHTML = londonDateText() + " &middot; " + londonZoneText();
+    }
+  } else {
+    var now = new Date();
+    byId("clock").innerHTML = pad2(now.getHours()) + ":" + pad2(now.getMinutes());
+  }
+  if (lastReadingAt) {
+    byId("live").innerHTML = "Live from Airthings &middot; <b>" +
+      ago(Math.floor((nowMs() - lastReadingAt) / 1000)) + "</b>";
+  }
+}
+
+function paintRooms(rooms) {
+  var heroMetric = metricFor(HERO_KEY);
+  var hero = averageOf(rooms, HERO_KEY);
+
+  byId("heroValue").innerHTML = fmt(hero.value, heroMetric) +
+    ' <span class="u">' + heroMetric.unit + "</span>";
+  byId("heroValue").className = statusOf(HERO_KEY, hero.value);
+  byId("heroLabel").innerHTML = "AVERAGE " + heroMetric.label + ", LAST 24 HOURS";
+
+  /* Oldest reading on the floor, and how the floor is doing overall. */
+  var oldest = null, flagged = 0, quiet = 0, i;
+  var order = { "": 0, good: 1, fair: 2, poor: 3 };
+  var worst = "";
+  for (i = 0; i < rooms.length; i++) {
+    var data = rooms[i].data || {};
+    var age = data.time ? nowSeconds() - data.time : null;
+    if (age === null || age > 1200) { quiet++; }
+    if (age !== null && (oldest === null || age > oldest)) { oldest = age; }
+    var state = worstOf(data);
+    if (state === "fair" || state === "poor") { flagged++; }
+    if (order[state] > order[worst]) { worst = state; }
+  }
+
+  var stale = (quiet === rooms.length);
+  byId("stateWord").innerHTML = wordOf(worst, stale);
+  byId("stateWord").className = stale ? "dorm" : toneOf(worst);
+  byId("roomMeta").innerHTML = rooms.length + (rooms.length === 1 ? " space" : " spaces") +
+    " &middot; " + (flagged ? flagged + " needing attention" : "all within guidance") +
+    (quiet ? " &middot; " + quiet + " not reporting" : "");
+  byId("footRight").innerHTML = "Averaged from " + rooms.length +
+    (rooms.length === 1 ? " sensor" : " sensors") + " &middot; oldest reading " + ago(oldest);
+
+  /* Averages for the supporting tiles. */
+  for (i = 0; i < TILE_KEYS.length; i++) {
+    var key = TILE_KEYS[i];
+    var m = metricFor(key);
+    var avg = averageOf(rooms, key);
+    var tile = byId("tile" + i);
+    if (avg.value === null) { tile.style.display = "none"; continue; }
+    tile.innerHTML = '<div class="tileLab">' + m.label + " AVERAGE</div>" +
+      '<div class="tileVal ' + statusOf(key, avg.value) + '">' + fmt(avg.value, m) +
+      (m.unit ? ' <span class="tileUnit">' + m.unit + "</span>" : "") + "</div>";
+    tile.style.display = "block";
+  }
+
+}
+
+function paintAverageChart(histories) {
+  var stats = paintBars("chart", bucket(histories, HERO_KEY), HERO_KEY, CHART_W, CHART_H);
+  var m = metricFor(HERO_KEY);
+  if (!stats) { byId("heroStats").innerHTML = "History unavailable"; return; }
+  byId("heroStats").innerHTML = "low " + fmt(stats.low, m) + "&nbsp;&nbsp;high " + fmt(stats.high, m) +
+    "&nbsp;&nbsp;average " + fmt(stats.average, m) + "&nbsp;&nbsp;from " + histories.length +
+    (histories.length === 1 ? " sensor" : " sensors");
+}
+
+/** Put the spaces in the order they are listed in DEVICES, so the list is stable. */
+function inDeviceOrder(list) {
+  var out = [];
+  for (var d = 0; d < DEVICES.length; d++) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].serial === DEVICES[d].s) { out.push(list[i]); }
+    }
+  }
+  return out;
+}
+
+function refresh() {
+  loadReadings(function (err, incoming) {
+    if (err || !incoming || !incoming.length) {
+      failures++;
+      var wait = Math.min(120, 15 * failures);
+      showAlert("No data from Airthings: " + (err || "no sensors returned for this floor") +
+        ". Retrying in " + wait + " seconds.");
+      setTimeout(refresh, wait * 1000);
+      return;
+    }
+    failures = 0;
+    showAlert("");
+    lastReadingAt = nowMs();
+    var rooms = inDeviceOrder(incoming);
+    paintRooms(rooms);
+
+    var serials = [];
+    for (var i = 0; i < rooms.length; i++) { serials.push(rooms[i].serial); }
+    loadHistories(serials, function (histories) {
+      if (histories.length) { paintAverageChart(histories); }
+      else { byId("heroStats").innerHTML = "History unavailable"; }
+      setTimeout(refresh, REFRESH_MS);
+    });
+  });
+}
+
+tickClock();
+setInterval(tickClock, 1000);
+refresh();
+
+/* A screen left running for weeks benefits from an occasional clean start.
+   The meta refresh in the head does the same job if scripting is interrupted. */
+setTimeout(function () { window.location.reload(true); }, RELOAD_HOURS * 3600000);
+
+</script>
+</body>
+</html>
